@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ArcMatrix</title>
+<style>
+  html,body{ height:100%; margin:0; padding:0; overflow:hidden; background:#000; }
+  canvas{ position:fixed; inset:0; display:block; width:100%; height:100%; touch-action:none; }
+  #editOverlay{
+    /* 그래픽(분절/그레인)과 완전히 분리된 2D 레이어 — 편집 모드의 손잡이만
+       그린다. 마우스 이벤트는 그대로 아래 메인 캔버스가 받도록 막지 않는다. */
+    pointer-events:none;
+    z-index:4;
+  }
+  #editIndicator{
+    position:fixed; right:12px; top:34px;
+    font:11px/1.5 ui-monospace, Menlo, monospace;
+    color:#ff6b6b;
+    z-index:5; pointer-events:none;
+    display:none;
+  }
+  #modeIndicator{
+    position:fixed; right:12px; top:12px;
+    font:11px/1.5 ui-monospace, Menlo, monospace;
+    color:rgba(255,255,255,0.5);
+    z-index:5; pointer-events:none;
+  }
+  #err{
+    position:fixed; left:12px; bottom:12px; max-width:70vw;
+    font:11px/1.5 ui-monospace, Menlo, monospace;
+    color:#ff6b6b; background:rgba(10,10,10,0.92);
+    border:1px solid #ff6b6b; border-radius:6px; padding:8px 10px;
+    white-space:pre-wrap; z-index:10; display:none;
+  }
+  #fontUnavailable{
+    position:fixed; right:12px; bottom:12px;
+    font:11px/1.5 ui-monospace, Menlo, monospace;
+    color:rgba(255,255,255,0.55); background:rgba(10,10,10,0.6);
+    border-radius:4px; padding:3px 7px;
+    z-index:5; pointer-events:none; display:none;
+  }
+  /* #uiTextInput은 캔버스 입력 박스와 같은 자리/크기에 실제로 겹쳐둔다(투명하게) —
+     터치/클릭이 이 진짜 DOM 입력 위로 직접 떨어져야 모바일에서도 가상 키보드가
+     확실히 뜬다. 위치·크기·표시 여부는 rebuildUITexture()가 매번 맞춰준다. */
+  #uiTextInput{
+    position:fixed; opacity:0; border:none; outline:none; resize:none;
+    padding:0; margin:0; background:transparent; caret-color:transparent;
+    pointer-events:none; z-index:9; font-size:16px; /* iOS 자동 확대 방지 */
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<canvas id="editOverlay"></canvas>
+<div id="modeIndicator"></div>
+<div id="editIndicator">EDIT</div>
+<div id="err"></div>
+<div id="fontUnavailable">폰트를 불러올 수 없음</div>
+<textarea id="uiTextInput" tabindex="-1"></textarea>
+
+<script src="https://cdn.jsdelivr.net/npm/lil-gui@0.19/dist/lil-gui.umd.min.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
