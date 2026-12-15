@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>NEW PORTFOLIO</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;1,400&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <button class="back-btn" id="backBtn" type="button">&larr; BACK</button>
+  <button class="sat-nav sat-nav-prev" id="satPrevBtn" type="button">&lsaquo; PREV</button>
+  <button class="sat-nav sat-nav-next" id="satNextBtn" type="button">NEXT &rsaquo;</button>
+
+  <div class="camera-viewport" id="cameraViewport">
+    <div class="world" id="world">
+      <div class="dial-stage" id="dialStage">
+        <div class="flip-stage" id="flipStage">
+          <div class="explode-scene" id="explodeScene">
+            <!-- 8 plates, DOM order = outermost/bottom (z=0) first to
+                 innermost/top (highest z) last, so coplanar (flat-state)
+                 painting naturally puts inner content on top of outer
+                 donut backgrounds -- see the EXPLODE/PLATES section in
+                 main.js for the full z-table and content mapping. -->
+            <div class="layer-group" id="layerGroupBezel">
+              <svg id="svgLayerBezel" class="layer-svg" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet">
+                <g id="layerBezelBg"></g>
+                <g id="bezelFixed"></g>
+                <g id="ringAFixed"></g>
+                <circle class="plate-border" id="borderBezelOuter"></circle>
+                <circle class="plate-border" id="borderBezelInner"></circle>
+              </svg>
+            </div>
+            <div class="layer-group" id="layerGroupRingB">
+              <svg id="svgLayerRingB" class="layer-svg" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet">
+                <g id="layerRingBBg"></g>
+                <g id="ringBFixed"></g>
+                <circle class="plate-border" id="borderRingBOuter"></circle>
+                <circle class="plate-border" id="borderRingBInner"></circle>
+              </svg>
+            </div>
+            <div class="layer-group" id="layerGroupMid">
+              <svg id="svgLayerMid" class="layer-svg" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet">
+                <g id="layerMidBg"></g>
+                <g id="midPanelFixed"></g>
+                <circle class="plate-border" id="borderMidOuter"></circle>
+                <circle class="plate-border" id="borderMidInner"></circle>
+              </svg>
+            </div>
+            <div class="layer-group" id="layerGroupRingC">
+              <svg id="svgLayerRingC" class="layer-svg" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet">
+                <g id="layerRingCBg"></g>
+                <g id="ringCFixed"></g>
+                <circle class="plate-border" id="borderRingCOuter"></circle>
+              </svg>
+            </div>
+            <div class="layer-group" id="layerGroupHiddenC">
+              <svg id="svgLayerHiddenC" class="layer-svg" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet">
+                <g id="hiddenCFixed"></g>
+                <circle class="plate-border" id="borderHiddenCOuter"></circle>
+              </svg>
+            </div>
+            <div class="layer-group" id="layerGroupHiddenB">
+              <svg id="svgLayerHiddenB" class="layer-svg" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet">
+                <g id="hiddenBFixed"></g>
+                <circle class="plate-border" id="borderHiddenBOuter"></circle>
+              </svg>
+            </div>
+            <div class="layer-group" id="layerGroupHiddenA">
+              <svg id="svgLayerHiddenA" class="layer-svg" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet">
+                <g id="hiddenAFixed"></g>
+                <circle class="plate-border" id="borderHiddenAOuter"></circle>
+              </svg>
+            </div>
+            <div class="layer-group" id="layerGroupText">
+              <svg id="svgLayerText" class="layer-svg" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet">
+                <g id="layerTextBg"></g>
+                <g id="centerFixed"></g>
+                <circle class="plate-border" id="borderTextOuter"></circle>
+              </svg>
+            </div>
+          </div>
+          <div class="back-face" id="backFace">
+            <svg id="svgBack" class="layer-svg" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet">
+              <g id="backFixed"></g>
+            </svg>
+          </div>
+        </div>
+      </div>
+      <div class="center-v2" id="centerV2">
+        <canvas class="center-v2-canvas" id="centerV2Canvas"></canvas>
+        <div class="center-v2-labels" id="centerV2Labels"></div>
+      </div>
+      <div class="satellites" id="satellites"></div>
+      <canvas class="intro-canvas" id="introCanvas"></canvas>
+    </div>
+    <!-- a SIBLING of #world, not nested inside it -- #world and #flipStage
+         both get a `transform` set every frame in main.js, and per the CSS
+         spec ANY ancestor with an active transform (even an identity one)
+         becomes the containing block for position:fixed descendants,
+         overriding normal viewport-relative behavior. Item 6's hover-
+         explainer overlay relies on position:fixed being truly viewport-
+         relative, so it must sit outside both transformed ancestors; only
+         #cameraViewport itself (no transform, ever) is safe. -->
+    <div class="plate-explainers" id="plateExplainers">
+      <svg id="explainerLinesSvg" class="explainer-lines-svg"></svg>
+    </div>
+  </div>
+
+  <main class="project-page" id="projectPage" hidden>
+    <button class="close-btn" id="closeBtn" type="button">CLOSE</button>
+    <div class="project-inner" id="projectInner"></div>
+  </main>
+
+  <script src="main.js"></script>
+</body>
+</html>
