@@ -3166,7 +3166,7 @@ const textParams = {
   bubbleLensStrength: 1.5,   // 확정값, 패널에서 뺌
   causticsRefraction: 66.0,  // 확정값, 패널에서 뺌
 };
-const TEXT_DEFAULT_FONT_SIZE = IS_MOBILE ? 36 : 64; // 모바일은 좁은 폭에서 안 넘치도록 더 작게 시작 — 새 블록 생성 시 기본값
+const TEXT_DEFAULT_FONT_SIZE = IS_MOBILE ? 44 : 64; // 모바일 기본값을 36→44로 올림("처음 쓰는 글자가 더 커야 할 것 같다") — 핸들 터치가 더 커진 아래 TEXT_HANDLE_HIT_PX로 필요하면 쉽게 줄일 수 있어 안전함
 // 독립된 글자 블록들 — 빈 화면을 한 번 클릭하면 그 자리에 새로 생겨서
 // 활성 블록이 되고(바로 타이핑 가능), 기존 블록을 클릭하면 그 블록이
 // 활성 블록이 된다. 각 항목: { content, fontSize, xFrac, yFrac, bboxDevice }
@@ -3901,7 +3901,11 @@ function textBBoxCssRect(){
     top: obj.bboxDevice.top/dpr, bottom: obj.bboxDevice.bottom/dpr,
   };
 }
-const TEXT_HANDLE_HIT_PX = 14;
+// 모바일은 손가락이 마우스 커서보다 훨씬 부정확하므로 모서리 손잡이의 실제
+// 터치 판정 반경을 넉넉하게 키운다(기존 14px는 데스크톱 마우스 기준) — "두 번
+// 터치하면 크기/위치 수정도 되게" 하려면 그 손잡이를 실제로 손가락으로 집을
+// 수 있어야 한다.
+const TEXT_HANDLE_HIT_PX = IS_MOBILE ? 26 : 14;
 function hitTestTextHandle(clientX, clientY){
   const r = textBBoxCssRect();
   if (!r) return null;
@@ -4687,7 +4691,7 @@ function rebuildUITexture(){
       uiCtx.strokeStyle = 'rgba(255,255,255,0.85)';
       uiCtx.lineWidth = 1.5;
       uiCtx.strokeRect(bx, by, bw, bh);
-      const hs = 9;
+      const hs = IS_MOBILE ? 16 : 9; // 실제 터치 판정(TEXT_HANDLE_HIT_PX)이 커진 만큼 보이는 손잡이도 같이 키운다
       uiCtx.fillStyle = 'rgba(255,255,255,0.95)';
       [[bx,by],[bx+bw,by],[bx,by+bh],[bx+bw,by+bh]].forEach(([hx,hy]) => {
         uiCtx.fillRect(hx - hs/2, hy - hs/2, hs, hs);
