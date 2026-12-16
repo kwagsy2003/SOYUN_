@@ -3166,7 +3166,7 @@ const textParams = {
   bubbleLensStrength: 1.5,   // 확정값, 패널에서 뺌
   causticsRefraction: 66.0,  // 확정값, 패널에서 뺌
 };
-const TEXT_DEFAULT_FONT_SIZE = IS_MOBILE ? 44 : 64; // 모바일 기본값을 36→44로 올림("처음 쓰는 글자가 더 커야 할 것 같다") — 핸들 터치가 더 커진 아래 TEXT_HANDLE_HIT_PX로 필요하면 쉽게 줄일 수 있어 안전함
+const TEXT_DEFAULT_FONT_SIZE = IS_MOBILE ? 60 : 64; // "더 키워줘" -- 36→44로는 부족하다고 해서 데스크톱(64)에 더 가깝게 다시 올림
 // 독립된 글자 블록들 — 빈 화면을 한 번 클릭하면 그 자리에 새로 생겨서
 // 활성 블록이 되고(바로 타이핑 가능), 기존 블록을 클릭하면 그 블록이
 // 활성 블록이 된다. 각 항목: { content, fontSize, xFrac, yFrac, bboxDevice }
@@ -3951,7 +3951,11 @@ const TEXT_FONT_SIZE_MIN = 12, TEXT_FONT_SIZE_MAX = 300;
 // "활성 블록" 기준으로만 판정해도 더블클릭 대상과 일치한다 — 그 click-to-
 // select 핸들러가 포커스는 안 주므로, 이 "두 번째 클릭"도 진짜 textarea가
 // 아니라 캔버스로 정상적으로 떨어진다.)
-const TEXT_MOVE_DBLCLICK_MS = 400, TEXT_MOVE_DBLCLICK_PX = 10;
+// 모바일은 손가락 두 번 탭 사이 위치가 마우스 더블클릭만큼 정확히 겹치지
+// 않는다(같은 자리를 노려도 보통 10px 이상 벌어진다) -- 10px 그대로 두면
+// 실제 터치에서는 더블탭 판정 자체가 거의 안 걸려서 이동/크기조절 모드가
+// 안 켜진다. 모바일에서만 허용 거리를 넉넉히 키운다.
+const TEXT_MOVE_DBLCLICK_MS = 400, TEXT_MOVE_DBLCLICK_PX = IS_MOBILE ? 36 : 10;
 let textMoveLastClickT = 0, textMoveLastClickX = 0, textMoveLastClickY = 0;
 let textMoveMode = false;
 // 이 클릭 한 번으로 이동 모드가 "막 꺼졌는지" — 아래 click-to-select/create
@@ -4004,6 +4008,11 @@ canvas.addEventListener('pointerdown', e => {
       startFontSize: obj.fontSize,
     };
     canvas.style.cursor = (handle === 'nw' || handle === 'se') ? 'nwse-resize' : 'nesw-resize';
+    // 포인터 캡처 없이는 손가락이 살짝만 빨리 움직여도 이후 pointermove가
+    // 이 캔버스로 안 들어오는 경우가 실제 터치스크린에서 흔하다(블랙홀 편집
+    // 손잡이 드래그 등 이 파일의 다른 드래그들은 전부 이미 캡처를 쓴다 --
+    // 여기만 빠져 있었다).
+    try { canvas.setPointerCapture(e.pointerId); } catch(err){ /* 일부 환경은 지원 안 해도 무시 */ }
     e.stopPropagation();
     e.preventDefault();
     return;
@@ -4015,6 +4024,7 @@ canvas.addEventListener('pointerdown', e => {
     origXFrac: obj.xFrac, origYFrac: obj.yFrac,
   };
   canvas.style.cursor = 'move';
+  try { canvas.setPointerCapture(e.pointerId); } catch(err){ /* 일부 환경은 지원 안 해도 무시 */ }
   e.stopPropagation();
   e.preventDefault();
 }, { capture: true });
@@ -4061,6 +4071,7 @@ canvas.addEventListener('pointermove', e => {
 function endTextDrag(e){
   if (!textDragState) return;
   if (e && e.pointerId !== undefined && e.pointerId !== textDragState.pointerId) return;
+  try { canvas.releasePointerCapture(textDragState.pointerId); } catch(err){ /* ignore */ }
   textDragState = null;
   canvas.style.cursor = '';
   saveTextParamsToStorage();
