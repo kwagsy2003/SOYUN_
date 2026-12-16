@@ -15,7 +15,13 @@ const IS_MOBILE = typeof window !== 'undefined' && !!window.MOBILE_MODE;
 // (IS_MOBILE=false, 배율 1)은 지금과 완전히 동일하게 나온다.
 const MOBILE_GRID_THICKNESS_SCALE = IS_MOBILE ? 0.6 : 1;
 const MOBILE_GRID_BRIGHTNESS_SCALE = IS_MOBILE ? 0.8 : 1;
-const MOBILE_SCANLINE_SCALE = IS_MOBILE ? 0.5 : 1; // "스캔라인이 1/2정도 두께로"
+// 가운데 축(가로세로 십자) 밖의 모든 격자선(바깥 격자선+그 눈금+원호+가장자리
+// 막대, GRID_COMPOSITE_FRAG의 outerContrib 전체)은 u_outerBrightness 하나에
+// 전부 걸려 있다 -- 모바일에서 이걸 0으로 끄면 셰이더는 그대로 두고 "가운데
+// 가로세로만 남기고 다 없앤다"가 정확히 된다(u_axisBrightness는 안 건드려서
+// 축은 기존 모바일 밝기 그대로).
+const MOBILE_GRID_OUTER_BRIGHTNESS_SCALE = IS_MOBILE ? 0 : 1;
+const MOBILE_SCANLINE_SCALE = IS_MOBILE ? 0.3 : 1; // "더 얇고 촘촘하게" -- 기존 0.5(절반 두께)보다 한 번 더 줄임
 
 function showError(msg){
   const el = document.getElementById('err');
@@ -3960,6 +3966,11 @@ canvas.addEventListener('pointerdown', e => {
   if (isDblClick){
     if (activeTextHasContent() && hitTestTextBBox(e.clientX, e.clientY)){
       textMoveMode = !textMoveMode;
+      // 이동/크기조절 모드로 들어갈 때는 편집 중이 아니므로 포커스를 끝낸다
+      // -- 특히 모바일에서, 바로 위 단일 탭이 이미 키보드를 띄워둔 상태로
+      // 더블탭이 들어올 수 있어(탭1=포커스, 탭2=여기) 이동 모드인데 키보드가
+      // 계속 떠 있는 어색함을 막는다.
+      if (textMoveMode && document.activeElement === uiTextInput) uiTextInput.blur();
       e.stopImmediatePropagation(); // 이 클릭으로 바로 드래그가 시작되지 않게
       e.preventDefault();
       if (typeof rebuildUITexture === 'function') rebuildUITexture();
@@ -4554,7 +4565,9 @@ function rebuildHudTexture(t){
     hudCtx.fillText(hudFormatTime(t), w - pad, pad + lh);
     hudCtx.fillText(String(Math.round(hudFps)).padStart(3,'0') + ' FPS', w - pad, pad + lh*2);
   }
-  hudCtx.fillText('PRESET ' + String(presetIndex + 1).padStart(2,'0'), w - pad, IS_MOBILE ? pad : pad + lh*3);
+  // "그리드 글씨도 전부 없애" -- 모바일에서는 PRESET 표시도 뺀다. BACK은
+  // 유일한 메뉴 복귀 수단이라(다른 뒤로가기 UI가 없음) 이 변경 대상에서 제외.
+  if (!IS_MOBILE) hudCtx.fillText('PRESET ' + String(presetIndex + 1).padStart(2,'0'), w - pad, pad + lh*3);
 
   // ---------- 제목 블록(모드 이름) — 그래픽 옆 빈 공간, 조금 더 큰 글씨 ----------
   if (params.gridTitleEnabled && !IS_MOBILE){
@@ -4874,6 +4887,13 @@ canvas.addEventListener('pointerdown', e => {
     activeTextIndex = hitIdx;
     uiTextInput.value = textObjects[hitIdx].content; // 다음에 실제로 타이핑이 시작될 때 이 값 뒤에 이어 붙는다
     rebuildUITexture();
+    // 모바일은 물리 키보드가 없어 "타이핑이 시작될 때" 포커스를 미루는 위
+    // 전략 자체가 성립하지 않는다 — 가상 키보드를 띄우려면 이 pointerdown
+    // 처리 안에서(사용자 제스처와 같은 호출 스택) 바로 focus()를 호출해야
+    // 한다. 더블클릭 이동/크기조절(바로 위 별도 핸들러)은 pointerdown
+    // 타이밍/좌표 기반이라 여기서 focus를 줘도 그대로 동작하므로, 두 번째
+    // 탭이 들어오면 그 핸들러가 이동 모드로 전환하면서 키보드를 닫는다.
+    if (IS_MOBILE) uiTextInput.focus();
     return;
   }
   const w0 = window.innerWidth || 1, h0 = window.innerHeight || 1;
@@ -4882,6 +4902,7 @@ canvas.addEventListener('pointerdown', e => {
   uiTextInput.value = '';
   rebuildTextTexture();
   rebuildUITexture();
+  if (IS_MOBILE) uiTextInput.focus(); // 위와 같은 이유 — 새 블록도 탭 한 번에 바로 입력 가능해야 한다
 });
 
 rebuildUITexture(); // 초기 상태 그려두기
@@ -4988,13 +5009,17 @@ function rebuildStartTexture(blinkOn){
   const hudPad = 14;
 
   // ---------- 네 모서리의 작은 계측 정보(기존 HUD와 같은 톤) ----------
-  startCtx.font = mainFont(hudPx);
-  startCtx.fillStyle = dimCss;
-  startCtx.textBaseline = 'top';
-  startCtx.textAlign = 'left';
-  startCtx.fillText('CYBER NATURE', hudPad, hudPad);
-  startCtx.textAlign = 'right';
-  startCtx.fillText('PLAY ▶', cssW - hudPad, hudPad);
+  // "메인화면에 제목을 없애고 선택창만 가운데에" -- 모바일 세로에서는 이
+  // 코너 라벨도 생략한다(데스크톱/가로는 기존 그대로).
+  if (!isPortraitMobile){
+    startCtx.font = mainFont(hudPx);
+    startCtx.fillStyle = dimCss;
+    startCtx.textBaseline = 'top';
+    startCtx.textAlign = 'left';
+    startCtx.fillText('CYBER NATURE', hudPad, hudPad);
+    startCtx.textAlign = 'right';
+    startCtx.fillText('PLAY ▶', cssW - hudPad, hudPad);
+  }
 
   // ---------- 큰 제목 "CYBER / NATURE" ----------
   // 첫 화면의 모든 글씨(모서리 HUD, 메뉴 항목, 큰 제목, 태그라인 등)를 메뉴
@@ -5011,32 +5036,18 @@ function rebuildStartTexture(blinkOn){
   // 그대로 재사용된다.
   let bigTitlePx, bigTitleX, bigTitleLineGap, bigTitleCenterY, listX, listTopY, itemPx, rowH;
   if (isPortraitMobile){
-    bigTitlePx = Math.max(28, cssW * 0.16); // 세로는 폭이 기준 — 화면 밖으로 안 넘치게
-    // 실제 렌더 폭이 화면 폭을 넘지 않도록 줄여 맞춘다("CYBER"/"NATURE" 중 더
-    // 넓은 쪽 기준) — 처음에 cssW*0.16으로 고정폭을 썼더니 이 폰트/글자
-    // 조합에서 화면 양쪽으로 잘려 나가는 걸 스크린샷으로 확인해서, 측정
-    // 기반으로 다시 줄여 맞추는 쪽으로 바꿨다.
-    startCtx.font = mainFont(bigTitlePx);
-    const sidePad = cssW * 0.08; // 여유를 더 둬서(6%→8%) 폰트 미세 오차로도 안 잘리게
-    while (bigTitlePx > 16 && Math.max(startCtx.measureText('CYBER').width, startCtx.measureText('NATURE').width) > cssW - sidePad*2){
-      bigTitlePx -= 1;
-      startCtx.font = mainFont(bigTitlePx);
-    }
-    bigTitleLineGap = bigTitlePx * 1.05;
-    const bigTitleTopY = hudPad + hudPx + cssH * 0.03; // 좌상단 작은 HUD 글씨 바로 아래
-    bigTitleCenterY = bigTitleTopY + bigTitleLineGap; // 아래 PRESET/메뉴 위치 계산에서 "중심"으로 재사용
-    bigTitleX = cssW * 0.5; // 세로에서는 가운데 정렬
-    startCtx.font = mainFont(bigTitlePx);
-    startCtx.fillStyle = brightCss;
-    startCtx.textAlign = 'center';
-    startCtx.textBaseline = 'top';
-    startCtx.fillText('CYBER', bigTitleX, bigTitleTopY);
-    startCtx.fillText('NATURE', bigTitleX, bigTitleTopY + bigTitleLineGap);
-
+    // "메인화면에 제목을 없애고 선택창만 가운데에 뜨도록" -- 큰 제목은 아예
+    // 그리지 않고, 메뉴 항목 폭/개수만 재서 화면 정중앙(가로+세로)에 배치한다.
+    // bigTitle* 변수들은 이 분기에서 쓸 일이 없어 그대로 undefined로 둔다
+    // (아래 PRESET 번호 블록 등 그 변수를 읽는 코드는 전부 !isPortraitMobile로
+    // 묶여 있어 안전하다).
     itemPx = Math.max(18, cssW * 0.075);
     rowH = itemPx * 1.55;
-    listX = cssW * 0.24; // 왼쪽 가장자리에서 더 떨어뜨림(기존 0.14 → 0.24)
-    listTopY = bigTitleTopY + bigTitleLineGap * 2 + cssH * 0.055; // 제목 바로 밑
+    startCtx.font = mainFont(itemPx);
+    let mobileMaxItemW = 0;
+    START_MENU_ITEMS.forEach(it => { mobileMaxItemW = Math.max(mobileMaxItemW, startCtx.measureText(it.label).width); });
+    listX = (cssW - mobileMaxItemW) / 2;
+    listTopY = cssH / 2 - (START_MENU_ITEMS.length - 1) * rowH / 2;
   } else {
     bigTitlePx = Math.max(36, cssH * 0.13); // 옛 ARCMATRIX 로고(cssH*0.11)보다 조금 크게
     bigTitleX = cssW * 0.1; // 왼쪽 여백 약 10%(제목만 살짝 오른쪽으로)
@@ -5092,55 +5103,60 @@ function rebuildStartTexture(blinkOn){
   });
   startHitRegions = regions;
 
-  // ---------- 구분선 ----------
-  const dividerY = listTopY + START_MENU_ITEMS.length * rowH + rowH * 0.15;
-  startCtx.strokeStyle = dimCss;
-  startCtx.lineWidth = Math.max(1, cssH * 0.0018);
-  startCtx.beginPath();
-  startCtx.moveTo(listX - padX, dividerY);
-  // 목록이 오른쪽으로 옮겨가면서 화면 밖으로 안 나가게, 끝점을 화면 가장자리
-  // 안쪽으로 클램프한다(기존엔 왼쪽에 있어서 여유가 넉넉해 신경 안 썼던 부분).
-  startCtx.lineTo(Math.min(listX + maxItemW + padX + cssW*0.08, cssW - hudPad), dividerY);
-  startCtx.stroke();
+  // "선택창만 가운데에 뜨도록" -- 모바일 세로에서는 구분선/조작 안내(어차피
+  // 키보드 안내라 터치에는 안 맞음)/PRESET 번호/태그라인/바코드를 전부
+  // 생략하고 메뉴만 보여준다. 데스크톱/가로는 기존 그대로.
+  if (!isPortraitMobile){
+    // ---------- 구분선 ----------
+    const dividerY = listTopY + START_MENU_ITEMS.length * rowH + rowH * 0.15;
+    startCtx.strokeStyle = dimCss;
+    startCtx.lineWidth = Math.max(1, cssH * 0.0018);
+    startCtx.beginPath();
+    startCtx.moveTo(listX - padX, dividerY);
+    // 목록이 오른쪽으로 옮겨가면서 화면 밖으로 안 나가게, 끝점을 화면 가장자리
+    // 안쪽으로 클램프한다(기존엔 왼쪽에 있어서 여유가 넉넉해 신경 안 썼던 부분).
+    startCtx.lineTo(Math.min(listX + maxItemW + padX + cssW*0.08, cssW - hudPad), dividerY);
+    startCtx.stroke();
 
-  // ---------- 조작 안내 ----------
-  const hintPx = itemPx * 0.46;
-  const hintRowH = hintPx * 1.9;
-  startCtx.font = mainFont(hintPx);
-  startCtx.fillStyle = dimCss;
-  startCtx.textAlign = 'left';
-  startCtx.textBaseline = 'alphabetic';
-  [['SELECT', '▲ ▼ KEY'], ['ENTER', '▶ KEY'], ['BACK', 'ESC']].forEach(([label, value], i) => {
-    const hy = dividerY + hintRowH * (i + 1);
-    startCtx.fillText(label.padEnd(7, ' ') + ': ' + value, listX, hy);
-  });
+    // ---------- 조작 안내 ----------
+    const hintPx = itemPx * 0.46;
+    const hintRowH = hintPx * 1.9;
+    startCtx.font = mainFont(hintPx);
+    startCtx.fillStyle = dimCss;
+    startCtx.textAlign = 'left';
+    startCtx.textBaseline = 'alphabetic';
+    [['SELECT', '▲ ▼ KEY'], ['ENTER', '▶ KEY'], ['BACK', 'ESC']].forEach(([label, value], i) => {
+      const hy = dividerY + hintRowH * (i + 1);
+      startCtx.fillText(label.padEnd(7, ' ') + ': ' + value, listX, hy);
+    });
 
-  // ---------- PRESET 번호 — 큰 ARCMATRIX 로고는 삭제, 번호만 새 제목
-  // ("CYBER"/"NATURE") 바로 아래로 옮겨서 유지한다. ----------
-  startCtx.font = mainFont(bigTitlePx * 0.25);
-  startCtx.fillStyle = dimCss;
-  startCtx.textAlign = 'left';
-  startCtx.textBaseline = 'top';
-  startCtx.fillText('PRESET ' + String(presetIndex + 1).padStart(2, '0'), bigTitleX, bigTitleCenterY + bigTitleLineGap * 0.5 + bigTitlePx * 0.45);
+    // ---------- PRESET 번호 — 큰 ARCMATRIX 로고는 삭제, 번호만 새 제목
+    // ("CYBER"/"NATURE") 바로 아래로 옮겨서 유지한다. ----------
+    startCtx.font = mainFont(bigTitlePx * 0.25);
+    startCtx.fillStyle = dimCss;
+    startCtx.textAlign = 'left';
+    startCtx.textBaseline = 'top';
+    startCtx.fillText('PRESET ' + String(presetIndex + 1).padStart(2, '0'), bigTitleX, bigTitleCenterY + bigTitleLineGap * 0.5 + bigTitlePx * 0.45);
 
-  // ---------- 하단 좌측 태그라인 ----------
-  startCtx.font = mainFont(hudPx);
-  startCtx.fillStyle = faintCss;
-  startCtx.textAlign = 'left';
-  startCtx.fillText('FOUR STATES OF FLOW.', hudPad, cssH - hudPad);
+    // ---------- 하단 좌측 태그라인 ----------
+    startCtx.font = mainFont(hudPx);
+    startCtx.fillStyle = faintCss;
+    startCtx.textAlign = 'left';
+    startCtx.fillText('FOUR STATES OF FLOW.', hudPad, cssH - hudPad);
 
-  // ---------- 하단 우측 바코드 장식 + 코드 ----------
-  const bcH = hudPx * 1.6, bcY = cssH - hudPad - bcH;
-  let bx = cssW - hudPad;
-  startCtx.fillStyle = dimCss;
-  for (let i = START_BARCODE_WIDTHS.length - 1; i >= 0; i--){
-    const bw = START_BARCODE_WIDTHS[i];
-    bx -= bw;
-    if (i % 2 === 0) startCtx.fillRect(bx, bcY, bw, bcH);
-    bx -= 1.5;
+    // ---------- 하단 우측 바코드 장식 + 코드 ----------
+    const bcH = hudPx * 1.6, bcY = cssH - hudPad - bcH;
+    let bx = cssW - hudPad;
+    startCtx.fillStyle = dimCss;
+    for (let i = START_BARCODE_WIDTHS.length - 1; i >= 0; i--){
+      const bw = START_BARCODE_WIDTHS[i];
+      bx -= bw;
+      if (i % 2 === 0) startCtx.fillRect(bx, bcY, bw, bcH);
+      bx -= 1.5;
+    }
+    startCtx.textAlign = 'right';
+    startCtx.fillText('SIG-7F2A91', cssW - hudPad, cssH - hudPad);
   }
-  startCtx.textAlign = 'right';
-  startCtx.fillText('SIG-7F2A91', cssW - hudPad, cssH - hudPad);
 
   startCtx.restore();
   uploadStartTexture();
@@ -5252,7 +5268,7 @@ function renderStartPage(t, w, h){
   gl.uniform1f(gridCompU.u_tickLen, params.gridTickLen);
   gl.uniform1f(gridCompU.u_axisTickLen, params.gridAxisTickLen);
   gl.uniform1f(gridCompU.u_axisBrightness, params.gridAxisBrightness * MOBILE_GRID_BRIGHTNESS_SCALE);
-  gl.uniform1f(gridCompU.u_outerBrightness, params.gridOuterBrightness * MOBILE_GRID_BRIGHTNESS_SCALE);
+  gl.uniform1f(gridCompU.u_outerBrightness, params.gridOuterBrightness * MOBILE_GRID_OUTER_BRIGHTNESS_SCALE);
   gl.uniform1f(gridCompU.u_curveStrength, params.gridCurveStrength);
   gl.uniform1f(gridCompU.u_falloff, params.gridFalloff);
   gl.uniform1f(gridCompU.u_glowWidth, params.gridGlowWidth);
@@ -5645,7 +5661,7 @@ function frame(){
   gl.uniform1f(gridCompU.u_tickLen, params.gridTickLen);
   gl.uniform1f(gridCompU.u_axisTickLen, params.gridAxisTickLen);
   gl.uniform1f(gridCompU.u_axisBrightness, params.gridAxisBrightness * MOBILE_GRID_BRIGHTNESS_SCALE);
-  gl.uniform1f(gridCompU.u_outerBrightness, params.gridOuterBrightness * MOBILE_GRID_BRIGHTNESS_SCALE);
+  gl.uniform1f(gridCompU.u_outerBrightness, params.gridOuterBrightness * MOBILE_GRID_OUTER_BRIGHTNESS_SCALE);
   gl.uniform1f(gridCompU.u_curveStrength, params.gridCurveStrength);
   gl.uniform1f(gridCompU.u_falloff, params.gridFalloff);
   gl.uniform1f(gridCompU.u_glowWidth, params.gridGlowWidth);
